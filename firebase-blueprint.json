@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences for TINESI PO! (no PII stored outside Firebase Auth).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "te"]
+        },
+        "defaultRadiusKm": {
+          "type": "number"
+        },
+        "defaultDietary": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "preferredLanguage", "defaultRadiusKm", "updatedAt"]
+    },
+    "SavedRestaurant": {
+      "title": "SavedRestaurant",
+      "description": "Stores only the Google Place ID and user note; live details are always fetched from Google Places API.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "placeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "placeId", "savedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "User and assistant chat history for PO! AI.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "placeId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user app preferences including language, default search radius, and dietary filter."
+    },
+    "/users/{userId}/savedRestaurants/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedRestaurant" },
+      "description": "User-saved Google Place IDs and personal notes (never stores permanent Places API content)."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Conversation history with PO! AI assistant for the signed-in user."
+    }
+  }
+}

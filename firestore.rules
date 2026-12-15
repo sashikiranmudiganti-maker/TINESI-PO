@@ -1,0 +1,125 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'preferredLanguage', 'defaultRadiusKm', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'preferredLanguage', 'defaultRadiusKm', 'defaultDietary', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.preferredLanguage in ['en', 'te']
+        && data.defaultRadiusKm is number
+        && data.defaultRadiusKm >= 1
+        && data.defaultRadiusKm <= 15
+        && (!('defaultDietary' in data) || (data.defaultDietary is string && data.defaultDietary.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedRestaurant(data, userId, placeId) {
+      return data.keys().hasAll(['uid', 'placeId', 'savedAt'])
+        && data.keys().hasOnly(['uid', 'placeId', 'note', 'savedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.placeId is string
+        && data.placeId == placeId
+        && isValidId(data.placeId)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.savedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.keys().hasAll(['uid', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'text', 'placeId', 'createdAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 4000
+        && (!('placeId' in data) || (data.placeId is string && data.placeId.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    // Per-user preferences
+    match /users/{userId}/profile/{docId} {
+      allow get: if isOwner(userId) && isValidId(docId);
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(docId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(docId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage', 'defaultRadiusKm', 'defaultDietary', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    // Saved restaurants (Place IDs + optional personal note only)
+    match /users/{userId}/savedRestaurants/{placeId} {
+      allow get: if isOwner(userId) && isValidId(placeId);
+      allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(placeId)
+        && isValidSavedRestaurant(incoming(), userId, placeId)
+        && incoming().savedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(placeId)
+        && isValidSavedRestaurant(incoming(), userId, placeId)
+        && incoming().uid == existing().uid
+        && incoming().placeId == existing().placeId
+        && incoming().savedAt == existing().savedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['note']);
+      allow delete: if isOwner(userId) && isValidId(placeId);
+    }
+
+    // PO! AI conversation history
+    match /users/{userId}/chatMessages/{messageId} {
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(messageId)
+        && isValidChatMessage(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+  }
+}

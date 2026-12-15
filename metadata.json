@@ -1,0 +1,6 @@
+{
+  "name": "TINESI PO!",
+  "description": "Cravings ki AI Solution! AI-powered restaurant discovery platform with Google Maps, Places API (New), Gemini function calling, English and Telugu support, and voice interaction.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
